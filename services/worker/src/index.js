@@ -6,7 +6,7 @@ const pool = new Pool({
   host: process.env.DB_HOST || 'localhost',
   port: 5432,
   user: 'beacon_admin',
-  password: 'Beacon@2024!',
+  password: 'process.env.DB_PASSWORD',
   database: 'beacon',
 });
 

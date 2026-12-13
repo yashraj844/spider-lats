@@ -17,5 +17,10 @@ pipeline {
                 sh 'npm --prefix services/frontend test'
             }
         }
+        stage('Secret Scan') {
+            steps {
+                sh 'gitleaks git -v --redact .'
+            }
+        }
     }
 }
