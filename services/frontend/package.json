@@ -4,6 +4,8 @@
   "description": "Beacon order board (static site)",
   "scripts": {
     "build": "node build.js",
-    "start": "node serve.js"
+    "start": "node serve.js",
+    "test": "node --test",
+    "lint": "for f in *.js src/*.js test/*.js; do node --check \"$f\" || exit 1; done"
   }
 }

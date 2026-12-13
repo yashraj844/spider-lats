@@ -2,10 +2,19 @@ pipeline {
     agent any
 
     stages {
-        stage('Hello') {
+        stage('Lint') {
             steps {
-                sh 'echo "Jenkins pulled Beacon successfully!"'
-                sh 'git log -1 --oneline'
+                sh 'npm --prefix services/api run lint'
+                sh 'npm --prefix services/worker run lint'
+                sh 'npm --prefix services/frontend run lint'
+            }
+        }
+
+        stage('Test') {
+            steps {
+                sh 'npm --prefix services/api test'
+                sh 'npm --prefix services/worker test'
+                sh 'npm --prefix services/frontend test'
             }
         }
     }
