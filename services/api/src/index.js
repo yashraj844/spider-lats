@@ -13,8 +13,35 @@ app.use(express.json());
 
 console.log('Starting Beacon API with config:', JSON.stringify(config));
 
-app.get('/health', (req, res) => {
-  res.json({ status: 'ok' });
+// app.get('/health', (req, res) => {
+//   res.json({ status: 'ok' });
+// });
+
+app.get('/health', async (req, res) => {
+  const checks = { postgres: 'down', redis: 'down' };
+
+  try {
+    // Ask Postgres a tiny real question ("SELECT 1")
+    await pool.query('SELECT 1');
+    checks.postgres = 'ok';
+  } catch (err) {
+    checks.postgres = 'down';
+  }
+
+  try {
+    // Ping Redis and verify it replies "PONG"
+    const pong = await redis.ping();
+    if (pong === 'PONG') checks.redis = 'ok';
+  } catch (err) {
+    checks.redis = 'down';
+  }
+
+  const healthy = checks.postgres === 'ok' && checks.redis === 'ok';
+  // Return 200 ONLY if BOTH are healthy; otherwise return 503 (Service Unavailable)
+  res.status(healthy ? 200 : 503).json({
+    status: healthy ? 'ok' : 'degraded',
+    checks,
+  });
 });
 
 app.get('/api/orders', async (req, res) => {
@@ -61,6 +88,17 @@ app.post('/api/orders', async (req, res) => {
     res.status(500).json({ error: e.message, stack: e.stack });
   }
 });
+
+//added by me.
+app.get('/version', (req, res) => {
+  res.json({
+    commit: process.env.GIT_SHA || 'unknown',
+    buildTime: process.env.BUILD_TIME || 'unknown',
+    author: process.env.GITHUB_USER || 'unknown',
+  });
+});
+
+
 
 async function main() {
   await redis.connect();
