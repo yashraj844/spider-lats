@@ -1,6 +1,17 @@
 pipeline {
     agent any
 
+    options {
+        timeout(time: 15, unit: 'MINUTES')
+        buildDiscarder(logRotator(numToKeepStr: '10'))
+        disableConcurrentBuilds()
+    }
+
+    environment {
+        DOCKER_USER = 'imyash006'
+        GITHUB_USER = 'yashraj844'
+    }
+
     stages {
         stage('Lint') {
             steps {
