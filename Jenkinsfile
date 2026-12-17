@@ -22,5 +22,25 @@ pipeline {
                 sh 'gitleaks git -v --redact .'
             }
         }
+
+        stage('Build Images') {
+            steps {
+                script {
+                    env.IMAGE_TAG = sh(script: 'git rev-parse --short HEAD', returnStdout: true).trim()
+                }
+                echo "Building images with Git SHA tag: ${env.IMAGE_TAG}"
+                sh "docker build -t beacon-api:${env.IMAGE_TAG} -t beacon-api:latest ./services/api"
+                sh "docker build -t beacon-worker:${env.IMAGE_TAG} -t beacon-worker:latest ./services/worker"
+                sh "docker build -t beacon-frontend:${env.IMAGE_TAG} -t beacon-frontend:latest ./services/frontend"
+            }
+        }
+
+        stage('Image Scan') {
+            steps {
+                sh "trivy image --no-progress --severity HIGH,CRITICAL --exit-code 1 beacon-api:${env.IMAGE_TAG}"
+                sh "trivy image --no-progress --severity HIGH,CRITICAL --exit-code 1 beacon-worker:${env.IMAGE_TAG}"
+                sh "trivy image --no-progress --severity HIGH,CRITICAL --exit-code 1 beacon-frontend:${env.IMAGE_TAG}"
+            }
+        }
     }
 }
