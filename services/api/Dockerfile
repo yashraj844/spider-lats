@@ -1,11 +1,13 @@
 # STAGE 1: Install only production libraries
 FROM node:26.13.1-alpine AS deps
+RUN apk update && apk upgrade --no-cache
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
 # STAGE 2: Tiny final image that actually runs the API
 FROM node:26.13.1-alpine AS runner
+
 WORKDIR /app
 ENV NODE_ENV=production
 

@@ -1,5 +1,6 @@
 # STAGE 1: Build the static website files (HTML/CSS/JS)
 FROM node:26.13.1-alpine AS builder
+RUN apk update && apk upgrade --no-cache
 WORKDIR /app
 COPY package.json build.js ./
 COPY src ./src

@@ -1,5 +1,6 @@
 # STAGE 1: Install production libraries
 FROM node:26.13.1-alpine AS deps
+RUN apk update && apk upgrade --no-cache
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
