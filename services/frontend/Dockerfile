@@ -1,6 +1,6 @@
 # STAGE 1: Build the static website files (HTML/CSS/JS)
 FROM node:26.13.1-alpine AS builder
-RUN apk update && apk upgrade --no-cache
+
 WORKDIR /app
 COPY package.json build.js ./
 COPY src ./src
@@ -8,6 +8,11 @@ RUN node build.js
 
 # STAGE 2: Serve those built files using tiny Nginx as non-root
 FROM nginx:1.30.8-alpine AS runner
+RUN apk update && apk upgrade --no-cache \
+ && rm -rf /usr/local/lib/node_modules/npm /opt/yarn* \
+           /usr/local/bin/npm /usr/local/bin/npx \
+           /usr/local/bin/yarn /usr/local/bin/yarnpkg \
+           /usr/local/bin/corepack
 
 # Copy built files from Stage 1 (verify build.js outputs to "dist")
 COPY --from=builder /app/dist /usr/share/nginx/html
