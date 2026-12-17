@@ -42,5 +42,35 @@ pipeline {
                 sh "trivy image --no-progress --severity HIGH,CRITICAL --exit-code 1 beacon-frontend:${env.IMAGE_TAG}"
             }
         }
+        stage('Push Images') {
+            steps {
+                withCredentials([usernamePassword(
+                    credentialsId: 'dockerhub-creds',
+                    usernameVariable: 'DH_USER',
+                    passwordVariable: 'DH_PASS'
+                )]) {
+                    sh '''
+                        echo "$DH_PASS" | docker login -u "$DH_USER" --password-stdin
+
+                        docker push "$DOCKER_USER/beacon-api:$IMAGE_TAG"
+                        docker push "$DOCKER_USER/beacon-api:latest"
+
+                        docker push "$DOCKER_USER/beacon-worker:$IMAGE_TAG"
+                        docker push "$DOCKER_USER/beacon-worker:latest"
+
+                        docker push "$DOCKER_USER/beacon-frontend:$IMAGE_TAG"
+                        docker push "$DOCKER_USER/beacon-frontend:latest"
+                    '''
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            sh 'docker logout || true'
+            sh 'docker image prune -f || true'
+        }
+    
     }
 }
