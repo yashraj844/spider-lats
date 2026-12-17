@@ -38,19 +38,38 @@ pipeline {
             steps {
                 script {
                     env.IMAGE_TAG = sh(script: 'git rev-parse --short HEAD', returnStdout: true).trim()
+                    env.BUILD_TIME = sh(script: 'date -u +"%Y-%m-%dT%H:%M:%SZ"', returnStdout: true).trim()
                 }
-                echo "Building images with Git SHA tag: ${env.IMAGE_TAG}"
-                sh "docker build -t beacon-api:${env.IMAGE_TAG} -t beacon-api:latest ./services/api"
-                sh "docker build -t beacon-worker:${env.IMAGE_TAG} -t beacon-worker:latest ./services/worker"
-                sh "docker build -t beacon-frontend:${env.IMAGE_TAG} -t beacon-frontend:latest ./services/frontend"
+                echo "Building images for ${env.DOCKER_USER} with Git SHA tag: ${env.IMAGE_TAG}"
+                sh '''
+                    docker build \
+                        --build-arg GIT_SHA="$IMAGE_TAG" \
+                        --build-arg BUILD_TIME="$BUILD_TIME" \
+                        --build-arg GITHUB_USER="$GITHUB_USER" \
+                        -t "$DOCKER_USER/beacon-api:$IMAGE_TAG" \
+                        -t "$DOCKER_USER/beacon-api:latest" \
+                        ./services/api
+
+                    docker build \
+                        -t "$DOCKER_USER/beacon-worker:$IMAGE_TAG" \
+                        -t "$DOCKER_USER/beacon-worker:latest" \
+                        ./services/worker
+
+                    docker build \
+                        -t "$DOCKER_USER/beacon-frontend:$IMAGE_TAG" \
+                        -t "$DOCKER_USER/beacon-frontend:latest" \
+                        ./services/frontend
+                '''
             }
         }
 
         stage('Image Scan') {
             steps {
-                sh "trivy image --no-progress --severity HIGH,CRITICAL --exit-code 1 beacon-api:${env.IMAGE_TAG}"
-                sh "trivy image --no-progress --severity HIGH,CRITICAL --exit-code 1 beacon-worker:${env.IMAGE_TAG}"
-                sh "trivy image --no-progress --severity HIGH,CRITICAL --exit-code 1 beacon-frontend:${env.IMAGE_TAG}"
+                sh '''
+                    trivy image --no-progress --severity HIGH,CRITICAL --exit-code 1 "$DOCKER_USER/beacon-api:$IMAGE_TAG"
+                    trivy image --no-progress --severity HIGH,CRITICAL --exit-code 1 "$DOCKER_USER/beacon-worker:$IMAGE_TAG"
+                    trivy image --no-progress --severity HIGH,CRITICAL --exit-code 1 "$DOCKER_USER/beacon-frontend:$IMAGE_TAG"
+                '''
             }
         }
         stage('Push Images') {
