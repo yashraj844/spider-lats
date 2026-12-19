@@ -102,7 +102,7 @@ app.get('/version', (req, res) => {
 
 async function main() {
   await redis.connect();
-  app.listen(config.port, () => console.log('Beacon API listening on', config.port));
+  app.listen(config.port, () => console.log('Beacon API listening onn', config.port));
 }
 
 main();
