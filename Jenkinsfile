@@ -94,6 +94,18 @@ pipeline {
                 }
             }
         }
+        stage('Deploy') {
+            steps {
+                withCredentials([string(credentialsId: 'vm-host', variable: 'VM_HOST')]) {
+                    sshagent(['vm-ssh-key']) {
+                        sh '''
+                            DEPLOY_TAG=$(git rev-parse --short=7 HEAD)
+                            ssh -o StrictHostKeyChecking=no yash@${VM_HOST} "bash ~/orbit-beacon-prod/deploy.sh ${DEPLOY_TAG}"
+                        '''
+                    }
+                }
+            }
+        }
     }
 
     post {
