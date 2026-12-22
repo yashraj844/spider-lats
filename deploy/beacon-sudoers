@@ -1,1 +1,1 @@
-yash ALL=(root) NOPASSWD: /usr/local/sbin/beacon-switch blue, /usr/local/sbin/beacon-switch green
+azureuser ALL=(root) NOPASSWD: /usr/local/sbin/beacon-switch blue, /usr/local/sbin/beacon-switch green

@@ -40,7 +40,7 @@ pipeline {
 
         stage('Deployment checks') {
             steps {
-                sh 'bash -n deploy/deploy.sh && bash -n deploy/beacon-switch'
+                sh 'bash -n deploy/deploy.sh && bash -n deploy/beacon-switch && bash -n deploy/jenkins-command'
                 sh 'if command -v jq >/dev/null; then bash tests/deploy.sh; else echo "jq unavailable, run deployment simulations locally"; fi'
             }
         }
@@ -108,12 +108,12 @@ pipeline {
         stage('Deploy') {
             steps {
                 withCredentials([
-                    string(credentialsId: 'vm-host', variable: 'VM_HOST'),
+                    string(credentialsId: 'azure-vm-host', variable: 'VM_HOST'),
                     file(credentialsId: 'vm-known-hosts', variable: 'KNOWN_HOSTS')
                 ]) {
                     sshagent(['vm-ssh-key']) {
                         sh '''
-                            ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$KNOWN_HOSTS" "yash@$VM_HOST" "bash ~/orbit-beacon-prod/deploy.sh $IMAGE_TAG"
+                            ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$KNOWN_HOSTS" "azureuser@$VM_HOST" "beacon-deploy $IMAGE_TAG"
                         '''
                     }
                 }
