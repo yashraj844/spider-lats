@@ -5,3 +5,11 @@ dist/
 .env
 .env.*
 !.env.example
+temp/
+deploy/.deploy.lock
+deploy/active_slot*
+*.pem
+*.key
+*.tfstate*
+.terraform/
+*.tfvars

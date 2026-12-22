@@ -3,8 +3,12 @@ pipeline {
 
     options {
         timeout(time: 15, unit: 'MINUTES')
-        buildDiscarder(logRotator(numToKeepStr: '10'))
+        buildDiscarder(logRotator(numToKeepStr: '100'))
         disableConcurrentBuilds()
+    }
+
+    triggers {
+        githubPush()
     }
 
     environment {
@@ -34,10 +38,16 @@ pipeline {
             }
         }
 
+        stage('Deployment checks') {
+            steps {
+                sh 'bash -n deploy/deploy.sh && bash -n deploy/beacon-switch'
+                sh 'if command -v jq >/dev/null; then bash tests/deploy.sh; else echo "jq unavailable, run deployment simulations locally"; fi'
+            }
+        }
         stage('Build Images') {
             steps {
                 script {
-                    env.IMAGE_TAG = sh(script: 'git rev-parse --short HEAD', returnStdout: true).trim()
+                    env.IMAGE_TAG = sh(script: 'git rev-parse --short=7 HEAD', returnStdout: true).trim()
                     env.BUILD_TIME = sh(script: 'date -u +"%Y-%m-%dT%H:%M:%SZ"', returnStdout: true).trim()
                 }
                 echo "Building images for ${env.DOCKER_USER} with Git SHA tag: ${env.IMAGE_TAG}"
@@ -80,6 +90,7 @@ pipeline {
                     passwordVariable: 'DH_PASS'
                 )]) {
                     sh '''
+                        set +x
                         echo "$DH_PASS" | docker login -u "$DH_USER" --password-stdin
 
                         docker push "$DOCKER_USER/beacon-api:$IMAGE_TAG"
@@ -96,11 +107,13 @@ pipeline {
         }
         stage('Deploy') {
             steps {
-                withCredentials([string(credentialsId: 'vm-host', variable: 'VM_HOST')]) {
+                withCredentials([
+                    string(credentialsId: 'vm-host', variable: 'VM_HOST'),
+                    file(credentialsId: 'vm-known-hosts', variable: 'KNOWN_HOSTS')
+                ]) {
                     sshagent(['vm-ssh-key']) {
                         sh '''
-                            DEPLOY_TAG=$(git rev-parse --short=7 HEAD)
-                            ssh -o StrictHostKeyChecking=no yash@${VM_HOST} "bash ~/orbit-beacon-prod/deploy.sh ${DEPLOY_TAG}"
+                            ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$KNOWN_HOSTS" "yash@$VM_HOST" "bash ~/orbit-beacon-prod/deploy.sh $IMAGE_TAG"
                         '''
                     }
                 }
@@ -111,8 +124,8 @@ pipeline {
     post {
         always {
             sh 'docker logout || true'
-            sh 'docker image prune -f || true'
+            deleteDir()
         }
-    
+
     }
 }

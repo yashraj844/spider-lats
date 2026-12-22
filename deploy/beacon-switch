@@ -1,0 +1,12 @@
+#!/bin/bash
+# Install as root. The deploy user may select only these two root-owned files.
+set -eu
+case "${1:-}" in
+    blue|green) ;;
+    *) exit 1 ;;
+esac
+file=/etc/nginx/conf.d/beacon-upstream.conf
+cp "/etc/nginx/beacon/upstream-$1.conf" "$file.new"
+mv "$file.new" "$file"
+/usr/sbin/nginx -t
+/usr/bin/systemctl reload nginx
