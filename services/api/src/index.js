@@ -1,6 +1,5 @@
 const express = require('express');
-const cors = require('cors');
-const _ = require('lodash');
+const health = require('./health');
 
 const config = require('./config');
 const pool = require('./db');
@@ -8,53 +7,24 @@ const redis = require('./redis');
 const { validateOrder, formatOrder } = require('./utils');
 
 const app = express();
-app.use(cors());
+app.disable('x-powered-by');
 app.use(express.json());
 
-console.log('Starting Beacon API with config:', JSON.stringify(config));
-
-// app.get('/health', (req, res) => {
-//   res.json({ status: 'ok' });
-// });
-
-app.get('/health', async (req, res) => {
-  const checks = { postgres: 'down', redis: 'down' };
-
-  try {
-    // Ask Postgres a tiny real question ("SELECT 1")
-    await pool.query('SELECT 1');
-    checks.postgres = 'ok';
-  } catch (err) {
-    checks.postgres = 'down';
-  }
-
-  try {
-    // Ping Redis and verify it replies "PONG"
-    const pong = await redis.ping();
-    if (pong === 'PONG') checks.redis = 'ok';
-  } catch (err) {
-    checks.redis = 'down';
-  }
-
-  const healthy = checks.postgres === 'ok' && checks.redis === 'ok';
-  // Return 200 ONLY if BOTH are healthy; otherwise return 503 (Service Unavailable)
-  res.status(healthy ? 200 : 503).json({
-    status: healthy ? 'ok' : 'degraded',
-    checks,
-  });
-});
+app.get('/health', health(pool, redis));
 
 app.get('/api/orders', async (req, res) => {
   try {
     let sql = 'SELECT * FROM orders';
+    const params = [];
     if (req.query.status) {
-      sql += " WHERE status = '" + req.query.status + "'";
+      sql += ' WHERE status = $1';
+      params.push(req.query.status);
     }
     sql += ' ORDER BY id DESC LIMIT 100';
-    const result = await pool.query(sql);
+    const result = await pool.query(sql, params);
     res.json(result.rows.map(formatOrder));
   } catch (e) {
-    res.status(500).json({ error: e.message, stack: e.stack });
+    res.status(500).json({ error: 'Order request failed' });
   }
 });
 
@@ -66,7 +36,7 @@ app.get('/api/orders/:id', async (req, res) => {
     }
     res.json(formatOrder(result.rows[0]));
   } catch (e) {
-    res.status(500).json({ error: e.message, stack: e.stack });
+    res.status(500).json({ error: 'Order request failed' });
   }
 });
 
@@ -76,7 +46,7 @@ app.post('/api/orders', async (req, res) => {
     return res.status(400).json({ error: check.error });
   }
   try {
-    const data = _.pick(req.body, ['customer', 'item']);
+    const data = req.body;
     const result = await pool.query(
       'INSERT INTO orders (customer, item) VALUES ($1, $2) RETURNING *',
       [data.customer, data.item]
@@ -85,11 +55,10 @@ app.post('/api/orders', async (req, res) => {
     await redis.lPush('order_events', JSON.stringify({ id: order.id, item: order.item, distanceKm: 2 }));
     res.status(201).json(formatOrder(order));
   } catch (e) {
-    res.status(500).json({ error: e.message, stack: e.stack });
+    res.status(500).json({ error: 'Order request failed' });
   }
 });
 
-//added by me.
 app.get('/version', (req, res) => {
   res.json({
     commit: process.env.GIT_SHA || 'unknown',
@@ -98,11 +67,13 @@ app.get('/version', (req, res) => {
   });
 });
 
-
-
-async function main() {
-  await redis.connect();
-  app.listen(config.port, () => console.log('Beacon API listening onn', config.port));
+// Start HTTP first so /health can report 503 while Redis reconnects.
+if (require.main === module) {
+  app.listen(config.port, () => console.log('Beacon API listening on', config.port));
+  redis.connect().catch(() => {
+    console.error('Redis startup failed');
+    process.exit(1);
+  });
 }
 
-main();
+module.exports = app;

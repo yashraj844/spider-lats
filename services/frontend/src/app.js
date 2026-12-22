@@ -4,11 +4,11 @@ async function loadOrders() {
   const res = await fetch(API + '/orders');
   const orders = await res.json();
   const list = document.getElementById('orders');
-  list.innerHTML = '';
+  list.replaceChildren();
   orders.forEach((o) => {
     const li = document.createElement('li');
-    li.innerHTML = '<b>#' + o.id + '</b> ' + o.customer + ' - ' + o.item +
-      ' <em>' + o.status + '</em> (' + o.eta_text + ')';
+    li.textContent = '#' + o.id + ' ' + o.customer + ' - ' + o.item +
+      ' (' + o.status + ', ' + o.eta_text + ')';
     list.appendChild(li);
   });
 }

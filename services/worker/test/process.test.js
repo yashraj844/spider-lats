@@ -15,6 +15,10 @@ test('nextStatus throws on a bad status', () => {
   assert.throws(() => nextStatus('lost'));
 });
 
-test('eta for a 2km order is at most 16 minutes', () => {
-  assert.ok(estimateEta(2) <= 16);
+test('a 2 km trip takes 14 to 17 minutes including traffic', (t) => {
+  t.mock.method(Math, 'random', () => 0);
+  assert.strictEqual(estimateEta(2), 14);
+
+  Math.random.mock.mockImplementation(() => 0.99);
+  assert.strictEqual(estimateEta(2), 17);
 });
