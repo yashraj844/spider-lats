@@ -106,7 +106,7 @@ pipeline {
                 ]) {
                     sshagent(['vm-ssh-key']) {
                         sh '''
-                            ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$KNOWN_HOSTS" "azureuser@$VM_HOST" "beacon-deploy $IMAGE_TAG"
+                            ssh -o BatchMode=yes -o ConnectionAttempts=3 -o ConnectTimeout=20 -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$KNOWN_HOSTS" "azureuser@$VM_HOST" "beacon-deploy $IMAGE_TAG"
                         '''
                     }
                 }
