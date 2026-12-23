@@ -97,24 +97,26 @@ See [Jenkins setup and Cloudflare webhook](docs/jenkins.md) and [new VM setup](d
 
 ### Registry upload failure (L2.6, L3.6a)
 
-On 23 December 2026, Jenkins build #22 timed out waiting for Docker Hub response headers while uploading an API layer. Jenkins skipped Deploy and ran cleanup. Public version checks returned `264939d` before and after a series of DNS and HTTP timeouts. No switch occurred. The cause of those timeouts is unconfirmed. This incident covers an upload failure. A VM pull failure still needs a separate drill.
+On 23 December 2026, Jenkins build #22 timed out waiting for Docker Hub response headers while uploading an API layer. Jenkins skipped Deploy and ran cleanup. Public version checks returned `264939d` before and after a series of DNS and HTTP timeouts. No switch occurred. The cause of those timeouts is unconfirmed. This incident covers an upload failure. The separate VM pull test below uses a simulated registry failure.
 
 The pipeline now pushes all three SHA tags before updating latest. Each failed upload gets two retries after 10 and 20 seconds within the existing 15-minute job timeout. An exhausted retry budget stops the job before deployment.
 
 ## Firewall (L3.4)
 
-Allow public HTTP and HTTPS on 80 and 443. The last Azure screenshot showed port 22 open to any source. Confirm key-only authentication for both the admin and deployment accounts before marking this complete. With a changing laptop IP, key-only SSH keeps Jenkins reachable while blocking password logins. Restrict the source IP as well when practical. See [Azure setup](docs/azure.md).
+The Azure inbound rules allow HTTP and HTTPS on ports 80 and 443. Port 22 accepts connections from changing hotspot IPs. Both keys use azureuser. The [effective SSH settings](docs/recovery-24.txt) for the tested connection enabled public keys and disabled password and keyboard-interactive login. The administrator key opens a shell. The restricted Jenkins key only permits beacon-check and beacon-deploy with a SHA. An IP allowlist would further reduce exposure where a stable source IP is available. See [Azure setup](docs/azure.md).
 
-## Verification and remaining work (L3.1–L3.6)
+## Verification and failure drills (L3.1–L3.6)
 
-Run `npm run lint` and `npm test` from each service directory. Run `bash tests/deploy.sh` from the root with Bash, jq and flock. The latter replaces Docker, curl and the switching command with test doubles. It does not test real downtime.
+Run `npm run lint` and `npm test` in each service directory. Run `bash tests/deploy.sh` from the root with Bash, jq and flock.
 
-| Failure | Expected behaviour | Evidence still needed |
+The [Azure recovery log](docs/recovery-24.txt) records the worker and reboot drills on 23 December 2026. The deployment monitor and reboot drill cover different time windows.
+
+| Failure | Observed result | Response |
 |---|---|---|
-| Registry unavailable | Pull fails before touching the active slot | Block registry access in a controlled test and record old SHA and HTTP responses |
-| VM reboot | Enabled Nginx and Docker plus unless-stopped policies bring services back. Startup can briefly return errors | Measure time to healthy and check previously created orders |
-| Container crash | Docker restarts an exited process. A running unhealthy process needs intervention | Capture restart count and check order recovery |
-| Wrong SHA or unhealthy release | Reject before switching or restore the old upstream on a failed gateway check | Capture the build failure and confirm the public SHA stayed unchanged |
+| Registry unavailable (L3.6a) | Build #22 timed out uploading and skipped Deploy. In the [simulated pull failure](docs/deploy-simulation.txt), the active slot stayed unchanged. | Retry uploads twice. Pull all candidate images before stopping the old worker or switching traffic. |
+| VM reboot (L3.6b) | Five probes failed, including a 502. After 49 seconds the boot ID had changed, HTTPS and health passed, release `039c65e` was live and order #5 still showed preparing. All five containers were healthy. | Docker and Nginx start at boot. Restart policies recovered services and the Postgres volume preserved the order. A single VM still has downtime on reboot. |
+| Worker crash (L3.6c) | After terminating the green worker process, the restart count rose from 0 to 1 and the worker was healthy after 12 seconds. | Docker restarted it automatically under `unless-stopped`. The order had already reached preparing, so this did not exercise a crash mid-message. |
+| Wrong release (L2.8, simulated) | A wrong gateway SHA triggered a return to blue and a restart of the original worker. | Keep the previous slot until smoke checks pass. No live rollback was forced. |
 
 ### Azure release evidence
 
@@ -136,13 +138,15 @@ Record both commit IDs, any FAILED or INVALID samples, and the corresponding Jen
 
 ### Build #24 (L3.3, L3.5)
 
-The Jenkins console ended with `Finished: SUCCESS` after removal of the old blue containers. The [first 206 consecutive public version checks](docs/rollout-24.txt) span 10:26:41–10:30:26 UTC on 23 December 2026. The first 125 returned `264939d` through 10:28:54. The next 81 returned `039c65e` starting at 10:28:55. No sampled request failed. Polling cannot exclude outages between requests or demonstrate uninterrupted worker processing.
+The [Jenkins console excerpt](docs/jenkins-24.txt) confirms a GitHub push started the pipeline and green went live. The run ended with `Finished: SUCCESS` after removal of the old blue containers. The [first 206 consecutive public version checks](docs/rollout-24.txt) span 10:26:41–10:30:26 UTC on 23 December 2026. The first 125 returned `264939d` through 10:28:54. The next 81 returned `039c65e` starting at 10:28:55. No sampled request failed. Polling cannot exclude outages between requests or demonstrate uninterrupted worker processing.
 
 [Seven simulated deployment scenarios](docs/deploy-simulation.txt) passed locally using `bash tests/deploy.sh`. The registry simulation recorded a single pull attempt and no switch. The gateway simulation returned a wrong SHA after switching to green. The deployment script switched back to blue and restarted its worker. These checks used mock services.
 
 For the build #24 demo VM only, run `bash scripts/verify-release.sh` on the Jenkins laptop while green serves 039c65e. It collects selected console markers and checks SSH settings. Press Enter to stop there. Only type DRILL during a maintenance window with no active jobs or real orders. It creates one demo order, kills the green worker process and checks automatic recovery before rebooting the VM. Expect a temporary outage. The laptop records the changed boot ID check, time to observed recovery, order persistence and service status under ~/beacon-proof.*. Review the logs before sharing.
 
-Attach the redacted Jenkins trigger and stage logs and record the remaining live failure drills.
+### Teardown after evaluation
+
+Keep the public URL available through evaluation. Afterwards, disable the GitHub webhook and stop the tunnel. Back up required data before removing any Azure resources. For local Compose, run `docker compose down` in the repo root to retain named volumes.
 
 ### Known limitations
 

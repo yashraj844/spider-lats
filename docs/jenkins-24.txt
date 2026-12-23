@@ -1,0 +1,11 @@
+Started by GitHub push
+[Pipeline] { (Lint)
+[Pipeline] { (Test)
+[Pipeline] { (Secret Scan)
+[Pipeline] { (Deployment checks)
+[Pipeline] { (Build Images)
+[Pipeline] { (Image Scan)
+[Pipeline] { (Push Images)
+[Pipeline] { (Deploy)
+Live: green 039c65e
+Finished: SUCCESS
