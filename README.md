@@ -118,12 +118,12 @@ Run `npm run lint` and `npm test` from each service directory. Run `bash tests/d
 
 ### Azure release evidence
 
-On 23 December 2026 (IST), [Beacon](https://orbit-beacon-yash844.eastasia.cloudapp.azure.com/) served release `264939d`, matching the repository revision checked that day. The public HTTPS endpoints returned these results.
+On 23 December 2026 (IST), [Beacon](https://orbit-beacon-yash844.eastasia.cloudapp.azure.com/) served release `039c65e` after Jenkins build #24. The public HTTPS endpoints returned these results.
 
 | Endpoint | Response |
 |---|---|
 | [/health](https://orbit-beacon-yash844.eastasia.cloudapp.azure.com/health) | `{"status":"ok"}` |
-| [/version](https://orbit-beacon-yash844.eastasia.cloudapp.azure.com/version) | `{"commit":"264939d","buildTime":"2026-12-22T21:21:38Z","author":"yashraj844"}` |
+| [/version](https://orbit-beacon-yash844.eastasia.cloudapp.azure.com/version) | `{"commit":"039c65e","buildTime":"2026-12-23T10:27:26Z","author":"yashraj844"}` |
 
 The public checks confirm the release at one point in time. To measure continuity, start the watcher before the next push and stop it with Ctrl+C after the new commit appears consistently.
 
@@ -134,7 +134,11 @@ bash scripts/watch.sh "$url" | tee /tmp/beacon-rollout.log
 
 Record both commit IDs, any FAILED or INVALID samples, and the corresponding Jenkins build number and trigger. Save the build log with secrets redacted. Run `bash scripts/smoke.sh "$url" NEW_SHA` with the new seven-character commit ID to check the order flow. This creates one demo order.
 
-Seven simulated deployment scenarios passed locally. Jenkins logs, rollout observations and live failure drill results remain to be recorded.
+### Build #24 (L3.3, L3.5)
+
+The Jenkins console ended with `Finished: SUCCESS` after removal of the old blue containers. The [first 206 consecutive public version checks](docs/rollout-24.txt) span 10:26:41–10:30:26 UTC on 23 December 2026. The first 125 returned `264939d` through 10:28:54. The next 81 returned `039c65e` starting at 10:28:55. No sampled request failed. Polling cannot exclude outages between requests or demonstrate uninterrupted worker processing.
+
+Seven simulated deployment scenarios passed locally. Attach the redacted Jenkins trigger and stage logs and record the remaining live failure drills.
 
 ### Known limitations
 
