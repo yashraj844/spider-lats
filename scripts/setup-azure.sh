@@ -2,7 +2,7 @@
 # Run from the laptop. Supply the DNS name to also prepare the application infrastructure.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-ip=${1:?Usage: bash scripts/setup-azure.sh VM_IP SSH_KEY [DNS_NAME|--resume|--https]}
+ip=${1:?Usage: bash scripts/setup-azure.sh VM_IP SSH_KEY [DNS_NAME|--resume|--https|--hide-version]}
 key=${2:?Missing SSH key path}
 domain=${3:-}
 if [[ ! $ip =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ || ! -f $key || ! -r $key || $# -gt 3 ]]; then
@@ -15,6 +15,10 @@ remote() {
     ssh "${tty[@]}" -i "$key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ControlPath=none \
         -o ConnectTimeout=15 -o ServerAliveInterval=20 "azureuser@$ip" "$@"
 }
+if [[ $domain == --hide-version || $domain == --https ]]; then
+    remote 'bash -s' < deploy/hide-version.sh
+    if [[ $domain == --hide-version ]]; then exit 0; fi
+fi
 if [[ $domain == --resume ]]; then
     echo 'Resuming VM setup using the installed configuration and database credentials.'
     remote 'bash -s' < deploy/finish-vm.sh

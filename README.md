@@ -1,21 +1,31 @@
 # Beacon | Spider DevOps
 
+[Open Beacon](https://orbit-beacon-yash844.eastasia.cloudapp.azure.com/) · [Health](https://orbit-beacon-yash844.eastasia.cloudapp.azure.com/health) · [Release](https://orbit-beacon-yash844.eastasia.cloudapp.azure.com/version)
+
+Use demo data only. Everyone who visits can see orders.
+
 Beacon is a small order board. The API saves each order in Postgres and queues its ID in Redis. The worker picks it up, estimates the delivery time and updates the order to `preparing`. Refreshing the page reads that updated row.
 
 ## Run the six services locally (L1.1–L1.4, L1.7, L1.8)
 
-From the repo root on Linux, with Git, Docker Compose v2, OpenSSL, curl and jq installed:
+On Linux, install Git, Docker with Compose v2 or later, OpenSSL, curl and jq. For a fresh checkout, start with the first two commands. If you are already in the repository, start with the third.
 
 ```bash
+git clone https://github.com/yashraj844/spider-lats.git
+cd spider-lats
 bash scripts/local.sh
 bash scripts/smoke.sh
 ```
 
-Open http://127.0.0.1:8090. The first command creates a private .env if missing, builds the images with Git metadata and waits for all services. The second creates a demo order and waits for the worker. If HTTP_PORT changes, pass the URL to smoke.sh. Use an ordinary clone with Git history. The scripts read the commit from HEAD.
+Open http://127.0.0.1:8090. `local.sh` creates a private `.env` if missing, builds the images with Git metadata and waits for all services. `smoke.sh` creates a demo order and waits for the worker. If HTTP_PORT changes, pass the URL to smoke.sh. Use an ordinary clone with Git history. The scripts read the commit from HEAD.
 
 Only Nginx publishes a local port. Postgres runs the numbered SQL files once on a fresh volume. Existing volumes keep their data and passwords. Use `docker compose down` to stop the stack. Avoid the volume removal flag. The Jenkins job and host deployment are separate from this Compose project.
 
+A successful smoke test ends with an order in `preparing`. That single result exercises Nginx, the API, both data stores and the worker. For a cloud rebuild, follow [Azure](docs/azure.md) first, then [Jenkins](docs/jenkins.md).
+
 ## What I checked (L0.1–L0.3)
+
+The brief mentions NOTES.md. I could not find it in the starter checkout. The findings below come from the code, configuration and tests.
 
 | Risk | Impact | How I found it | Change |
 |---|---|---|---|
@@ -50,7 +60,8 @@ Run `bash scripts/image-sizes.sh` from the repo root to build both revisions and
 ```mermaid
 flowchart TD
     Push[GitHub push] --> Tunnel[Cloudflare Tunnel]
-    Tunnel --> Jenkins[Existing laptop Jenkins]
+    Tunnel --> Relay[Webhook proxy]
+    Relay --> Jenkins[Jenkins on laptop]
     Jenkins --> Hub[Docker Hub]
     Jenkins -->|SSH with SHA| Script[VM deploy.sh]
     Script -->|Pull by tag| Hub
@@ -66,20 +77,34 @@ flowchart TD
 
 The diagram shows the Azure deployment. The local developer stack uses one Compose project. The deployment uses host Nginx and three projects: shared infrastructure, blue and green.
 
+### Follow a request (L1.6)
+
+1. Nginx redirects HTTP to HTTPS. It serves the frontend through the active slot and sends `/api/orders` to that slot's API. The browser never needs a database address.
+2. The API writes the order to Postgres and queues a message in Redis. The worker updates the same row. The page polls every five seconds.
+3. Nginx compresses responses, sets security headers and limits API traffic per IP. The static files keep the same names across releases, so browsers revalidate them. If Nginx cannot reach the upstream, it can serve the custom 50x page.
+
+### Follow a release (L2.8, L3.3)
+
+Blue and green are two copies of the application on different loopback ports. Only one receives public traffic. [deploy.sh](deploy/deploy.sh) reads `active_slot`, pulls the other slot's images and checks the new API and frontend. It pauses the old worker before starting the new one because both share the queue.
+
+Nginx then switches upstreams. The script checks health, the expected commit, orders and the home page through the VM's local gateway. It records the new slot only after those checks pass. If they fail after switching, it restores the previous upstream and worker. Changes to database rows are outside this rollback.
+
 ## Jenkins (L2.1–L2.10)
 
-See [Jenkins setup and Cloudflare webhook](docs/jenkins.md) and [new VM setup](docs/azure.md). I chose a declarative pipeline because the order and failure conditions are visible in one file.
+A GitHub push starts the pipeline through a webhook (L2.1). See [Jenkins setup and Cloudflare webhook](docs/jenkins.md) and [new VM setup](docs/azure.md). I chose a declarative pipeline because the order and failure conditions are visible in one file.
 
 | Stage | Purpose |
 |---|---|
-| Lint and Test | Run Node syntax checks and the three test suites. The lint scripts check syntax only |
-| Secret Scan | Gitleaks reads Git history with redaction enabled |
+| Lint and Test (L2.2) | Run Node syntax checks and the three test suites. The lint scripts check syntax only |
+| Secret Scan (L2.3) | Gitleaks reads Git history with redaction enabled |
 | Deployment checks | Validate shell syntax and run mocked release scenarios where jq is installed |
-| Build Images | Use one short SHA and inject the API build time and GitHub username |
-| Image Scan | Trivy exits with an error on HIGH or CRITICAL findings |
-| Push Images | Authenticate with the Jenkins credential and push to Docker Hub |
-| Deploy | Verify the SSH host, then call the existing server script with the SHA |
-| Cleanup | Log out and clear this job's workspace. Job records stay in Jenkins home, subject to retention |
+| Build Images (L2.4) | Use one short SHA and inject the API build time and GitHub username |
+| Image Scan (L2.5) | Trivy exits with an error on HIGH or CRITICAL findings |
+| Push Images (L2.6) | Authenticate with the Jenkins credential and push to Docker Hub |
+| Deploy (L2.7–L2.8) | Verify the SSH host, then call the existing server script with the SHA |
+| Cleanup (L2.10) | Log out and clear this job's workspace. Job records stay in Jenkins home, subject to retention |
+
+Jenkins credentials supply the Docker Hub login, SSH key, VM IP and verified host key file (L2.9). The VM generates its database password locally, outside Git. The job runs one build at a time, times out after 15 minutes and keeps up to 100 builds (L2.10).
 
 ## Decision log
 
@@ -127,7 +152,7 @@ On 23 December 2026 (IST), [Beacon](https://orbit-beacon-yash844.eastasia.clouda
 | [/health](https://orbit-beacon-yash844.eastasia.cloudapp.azure.com/health) | `{"status":"ok"}` |
 | [/version](https://orbit-beacon-yash844.eastasia.cloudapp.azure.com/version) | `{"commit":"039c65e","buildTime":"2026-12-23T10:27:26Z","author":"yashraj844"}` |
 
-The public checks confirm the release at one point in time. To measure continuity, start the watcher before the next push and stop it with Ctrl+C after the new commit appears consistently.
+These values document build #24. A later manual build deployed `2291fbc`, confirmed through /version on 23 December. The temporary tunnel had restarted and that push did not trigger Jenkins. Build #24 is the automatic delivery evidence. A future push requires a running tunnel and a working GitHub delivery. To measure continuity, start the watcher before the next push and stop it with Ctrl+C after the new commit appears consistently.
 
 ```bash
 url=https://orbit-beacon-yash844.eastasia.cloudapp.azure.com
@@ -150,4 +175,7 @@ Keep the public URL available through evaluation. Afterwards, disable the GitHub
 
 ### Known limitations
 
-A first deployment has no prior release to restore. The queue is not transactional with Postgres. A crash after removing a message can leave an order at placed. Use only demo data. No Terraform or Ansible application is claimed.
+- A first deployment has no previous slot. A single VM also cannot serve traffic through its own reboot. A second host would address this at extra cost.
+- Postgres and Redis update separately. A failed enqueue or a worker crash after a pop can leave an order at `placed`. For this demo I kept one worker. For real orders I would add a durable outbox and retry-safe processing.
+- At higher traffic, check queue depth, worker throughput and database connections before changing limits. Shared campus IPs can hit the rate limit together.
+- The temporary tunnel needs manual upkeep. A stable webhook hostname and an always-on controller would reduce missed builds. Protect Jenkins backups and avoid publishing raw logs because both can contain credentials.
