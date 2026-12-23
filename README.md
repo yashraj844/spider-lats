@@ -138,7 +138,11 @@ Record both commit IDs, any FAILED or INVALID samples, and the corresponding Jen
 
 The Jenkins console ended with `Finished: SUCCESS` after removal of the old blue containers. The [first 206 consecutive public version checks](docs/rollout-24.txt) span 10:26:41–10:30:26 UTC on 23 December 2026. The first 125 returned `264939d` through 10:28:54. The next 81 returned `039c65e` starting at 10:28:55. No sampled request failed. Polling cannot exclude outages between requests or demonstrate uninterrupted worker processing.
 
-Seven simulated deployment scenarios passed locally. Attach the redacted Jenkins trigger and stage logs and record the remaining live failure drills.
+[Seven simulated deployment scenarios](docs/deploy-simulation.txt) passed locally using `bash tests/deploy.sh`. The registry simulation recorded a single pull attempt and no switch. The gateway simulation returned a wrong SHA after switching to green. The deployment script switched back to blue and restarted its worker. These checks used mock services.
+
+For the build #24 demo VM only, run `bash scripts/verify-release.sh` on the Jenkins laptop while green serves 039c65e. It collects selected console markers and checks SSH settings. Press Enter to stop there. Only type DRILL during a maintenance window with no active jobs or real orders. It creates one demo order, kills the green worker process and checks automatic recovery before rebooting the VM. Expect a temporary outage. The laptop records the changed boot ID check, time to observed recovery, order persistence and service status under ~/beacon-proof.*. Review the logs before sharing.
+
+Attach the redacted Jenkins trigger and stage logs and record the remaining live failure drills.
 
 ### Known limitations
 
