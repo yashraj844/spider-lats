@@ -7,7 +7,7 @@ COPY src ./src
 RUN node build.js
 
 # STAGE 2: Serve those built files using tiny Nginx as non-root
-FROM nginx:1.30.8-alpine AS runner
+FROM nginx:1.30.8-alpine-slim AS runner
 RUN apk upgrade --no-cache
 
 # Copy built files from Stage 1 (verify build.js outputs to "dist")

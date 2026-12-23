@@ -31,7 +31,19 @@ Only Nginx publishes a local port. Postgres runs the numbered SQL files once on 
 
 ## Image sizes (L1.5)
 
-Run `bash scripts/image-sizes.sh` for an uncompressed comparison against 98dbe9f, the last pre-review commit. This baseline already used multi-stage images. The current API drops two unused packages. The frontend no longer runs Node cleanup in an Nginx image. Limits are 220 MiB for API, 200 for worker and 100 for frontend. Measurements pending a live Docker engine.
+I set budgets for the three images built by Jenkins. The baseline is `98dbe9f`, which already used multi-stage builds. These are rounded Docker Desktop disk usage readings from the same laptop, converted from decimal MB to MiB (1 MiB = 1,048,576 bytes).
+
+| Image | Before (MB) | After (MB) | After (approx. MiB) | Limit (MiB) | Reduction |
+|---|---:|---:|---:|---:|---:|
+| API | 286 | 238 | 227.0 | 240 | 17% |
+| Worker | 275 | 232 | 221.3 | 230 | 16% |
+| Frontend | 122 | 40.2 | 38.3 | 50 | 67% |
+
+The first budgets (220, 200 and 100 MiB) underestimated the Node runtime cost and left the static site too much room. The worker's Node executable alone accounted for 146 MB. I kept the pinned runtime and allowed roughly 9–13 MiB per image for updates. All three original images exceed the revised budgets.
+
+The API and worker install production dependencies in a build stage and copy Node into Alpine with libstdc++, libatomic and CA certificates. This keeps npm and other build tools out of the final layers. The frontend only serves static files, so Nginx Alpine Slim replaces the larger Nginx image.
+
+Run `bash scripts/image-sizes.sh` from the repo root to build both revisions and compare Docker inspect Size in bytes against the limits. Use `bash scripts/image-sizes.sh --existing` to reuse the baseline and local tags if already built. The latter trusts the tags. Layer sums are diagnostics. The table uses rounded CLI readings and the script checks exact bytes.
 
 ## Request path and deployment
 
@@ -52,7 +64,7 @@ flowchart TD
     Worker --> PG
 ```
 
-The diagram shows the intended cloud deployment. The local developer stack uses one Compose project. The deployment uses host Nginx and three projects: shared infrastructure, blue and green.
+The diagram shows the Azure deployment. The local developer stack uses one Compose project. The deployment uses host Nginx and three projects: shared infrastructure, blue and green.
 
 ## Jenkins (L2.1–L2.10)
 
@@ -83,6 +95,10 @@ See [Jenkins setup and Cloudflare webhook](docs/jenkins.md) and [new VM setup](d
 10. Keep the old web containers until the gateway reports the expected SHA. Failed candidate logs stay on the host for diagnosis.
 11. The Jenkins job on the laptop keeps the build history and saves VM resources. New pushes depend on laptop availability.
 
+## Firewall (L3.4)
+
+Allow public HTTP and HTTPS on 80 and 443. The last Azure screenshot showed port 22 open to any source. Confirm key-only authentication for both the admin and deployment accounts before marking this complete. With a changing laptop IP, key-only SSH keeps Jenkins reachable while blocking password logins. Restrict the source IP as well when practical. See [Azure setup](docs/azure.md).
+
 ## Verification and remaining work (L3.1–L3.6)
 
 Run `npm run lint` and `npm test` from each service directory. Run `bash tests/deploy.sh` from the root with Bash, jq and flock. The latter replaces Docker, curl and the switching command with test doubles. It does not test real downtime.
@@ -94,4 +110,26 @@ Run `npm run lint` and `npm test` from each service directory. Run `bash tests/d
 | Container crash | Docker restarts an exited process. A running unhealthy process needs intervention | Capture restart count and check order recovery |
 | Wrong SHA or unhealthy release | Reject before switching or restore the old upstream on a failed gateway check | Capture the build failure and confirm the public SHA stayed unchanged |
 
-Local checks passed for 16 Node tests and seven simulated deployment scenarios. Live Jenkins logs, public HTTPS URL, version output, size measurements and real failure drill results are pending. The deploy script checks a local gateway; separately verify the public TLS path. A first deployment has no prior release to restore. The queue is not transactional with Postgres. A crash after removing a message can leave an order at placed. Use only demo data. No Terraform or Ansible application is claimed.
+### Azure release evidence
+
+On 23 December 2026 (IST), [Beacon](https://orbit-beacon-yash844.eastasia.cloudapp.azure.com/) served release `264939d`, matching the repository revision checked that day. The public HTTPS endpoints returned these results.
+
+| Endpoint | Response |
+|---|---|
+| [/health](https://orbit-beacon-yash844.eastasia.cloudapp.azure.com/health) | `{"status":"ok"}` |
+| [/version](https://orbit-beacon-yash844.eastasia.cloudapp.azure.com/version) | `{"commit":"264939d","buildTime":"2026-12-22T21:21:38Z","author":"yashraj844"}` |
+
+The public checks confirm the release at one point in time. To measure continuity, start the watcher before the next push and stop it with Ctrl+C after the new commit appears consistently.
+
+```bash
+url=https://orbit-beacon-yash844.eastasia.cloudapp.azure.com
+bash scripts/watch.sh "$url" | tee /tmp/beacon-rollout.log
+```
+
+Record both commit IDs, any FAILED or INVALID samples, and the corresponding Jenkins build number and trigger. Save the build log with secrets redacted. Run `bash scripts/smoke.sh "$url" NEW_SHA` with the new seven-character commit ID to check the order flow. This creates one demo order.
+
+Seven simulated deployment scenarios passed locally. Jenkins logs, rollout observations and live failure drill results remain to be recorded.
+
+### Known limitations
+
+A first deployment has no prior release to restore. The queue is not transactional with Postgres. A crash after removing a message can leave an order at placed. Use only demo data. No Terraform or Ansible application is claimed.

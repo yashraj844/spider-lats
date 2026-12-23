@@ -5,13 +5,19 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
-# STAGE 2: Tiny final image that actually runs the API
-FROM node:26.13.1-alpine AS runner
-RUN apk update && apk upgrade --no-cache \
- && rm -rf /usr/local/lib/node_modules/npm /opt/yarn* \
-           /usr/local/bin/npm /usr/local/bin/npx \
-           /usr/local/bin/yarn /usr/local/bin/yarnpkg \
-           /usr/local/bin/corepack
+# Keep build tools and package managers out of the runtime layers.
+FROM node:26.13.1-alpine AS runtime-bin
+RUN mkdir -p /runtime/lib && cp /usr/local/bin/node /runtime/node \
+ && cp -a /usr/local/lib/. /runtime/lib/ && rm -rf /runtime/lib/node_modules
+
+# Match the Alpine release used by the Node build.
+FROM alpine:3.24.4 AS runner
+RUN apk upgrade --no-cache && apk add --no-cache libstdc++ libatomic ca-certificates \
+ && addgroup -g 1000 node && adduser -D -u 1000 -G node node
+COPY --from=runtime-bin /runtime/lib/ /usr/local/lib/
+COPY --from=runtime-bin /runtime/node /usr/local/bin/node
+RUN set -ex; /usr/local/bin/node --version; \
+    /usr/local/bin/node -e 'require("node:assert").strictEqual(process.version, "v26.13.1")'
 
 WORKDIR /app
 ENV NODE_ENV=production
