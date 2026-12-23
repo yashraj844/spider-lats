@@ -93,14 +93,7 @@ pipeline {
                         set +x
                         echo "$DH_PASS" | docker login -u "$DH_USER" --password-stdin
 
-                        docker push "$DOCKER_USER/beacon-api:$IMAGE_TAG"
-                        docker push "$DOCKER_USER/beacon-api:latest"
-
-                        docker push "$DOCKER_USER/beacon-worker:$IMAGE_TAG"
-                        docker push "$DOCKER_USER/beacon-worker:latest"
-
-                        docker push "$DOCKER_USER/beacon-frontend:$IMAGE_TAG"
-                        docker push "$DOCKER_USER/beacon-frontend:latest"
+                        sh scripts/push-images.sh
                     '''
                 }
             }

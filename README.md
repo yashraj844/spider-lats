@@ -95,6 +95,12 @@ See [Jenkins setup and Cloudflare webhook](docs/jenkins.md) and [new VM setup](d
 10. Keep the old web containers until the gateway reports the expected SHA. Failed candidate logs stay on the host for diagnosis.
 11. The Jenkins job on the laptop keeps the build history and saves VM resources. New pushes depend on laptop availability.
 
+### Registry upload failure (L2.6, L3.6a)
+
+On 23 December 2026, Jenkins build #22 timed out waiting for Docker Hub response headers while uploading an API layer. Jenkins skipped Deploy and ran cleanup. Public version checks returned `264939d` before and after a series of DNS and HTTP timeouts. No switch occurred. The cause of those timeouts is unconfirmed. This incident covers an upload failure. A VM pull failure still needs a separate drill.
+
+The pipeline now pushes all three SHA tags before updating latest. Each failed upload gets two retries after 10 and 20 seconds within the existing 15-minute job timeout. An exhausted retry budget stops the job before deployment.
+
 ## Firewall (L3.4)
 
 Allow public HTTP and HTTPS on 80 and 443. The last Azure screenshot showed port 22 open to any source. Confirm key-only authentication for both the admin and deployment accounts before marking this complete. With a changing laptop IP, key-only SSH keeps Jenkins reachable while blocking password logins. Restrict the source IP as well when practical. See [Azure setup](docs/azure.md).
